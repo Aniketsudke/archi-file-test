@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1388.9807083333335 696.8" width="1388.9807083333335" height="696.8" style="--bg:#18181B;--fg:#F4F4F5;--line:#71717A;--muted:#A1A1AA;--surface:#27272A;--border:#3F3F46;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="_start" data-to="DORMANT" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="scheduledAt &gt; NOW + 6h" points="102,72.45 102,199.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DORMANT" data-to="PRE_MATCH_WARMUP" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="FixtureRefresher or T-6h" points="119.73616666666658,236.10000000000002 119.73616666666669,340.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PRE_MATCH_WARMUP" data-to="PRE_START_WATCH" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="DelaySeconds = 900s (15m) until T-20m" points="182.37850000000003,340.40000000000003 182.37850000000003,334.40000000000003 340.7605,334.40000000000003 340.7605,233.8 415.94624999999996,233.8 415.94624999999996,81.35000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PRE_START_WATCH" data-to="DORMANT" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Delayed &gt; 6h on VLR" points="386.8480833333333,81.35000000000001 386.8480833333333,112.9 229.10400000000004,112.9 229.10400000000004,181.2 137.47233333333327,181.2 137.47233333333327,199.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PRE_START_WATCH" data-to="PRE_START_WATCH" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="SCHEDULED (Random 80-130s)" points="357.74991666666665,56.75000000000001 347.74991666666665,56.75000000000001 347.74991666666665,69.05000000000001 357.74991666666665,69.05000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PRE_START_WATCH" data-to="PICK_BAN" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Status flips LIVE" points="474.1425833333333,81.35000000000001 474.1425833333333,112.9 639.8697916666666,112.9 639.8697916666666,199.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PICK_BAN" data-to="MAP_LIVE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Random 35-50s until Map Active" points="639.8697916666666,236.10000000000002 639.8697916666666,346.7000000000001 708.2793333333333,346.7000000000001 708.2793333333333,340.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="MAP_LIVE" data-to="MAP_LIVE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Round / Score Live (Random 20-45s)" points="681.3045833333333,352.70000000000005 671.3045833333333,358.7000000000001 671.3045833333333,371.0000000000001 681.3045833333333,365.00000000000006" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="MAP_LIVE" data-to="STATS_SETTLING" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Map hits 13+ or OT diff &gt;= 2" points="735.2540833333333,340.40000000000003 735.2540833333333,322.40000000000003 785.7077916666667,322.40000000000003 785.7077916666667,136.9 887.7217916666667,136.9 887.7217916666667,81.35000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="STATS_SETTLING" data-to="STATS_SETTLING" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="acsPlayerCount &lt; 8 (Random 20-30s)" points="847.9647916666668,56.75000000000001 837.9647916666668,56.75000000000001 837.9647916666668,69.05000000000001 847.9647916666668,69.05000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="STATS_SETTLING" data-to="MAP_BW" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Stats valid &amp; Wins &lt; BO target" points="927.4787916666667,81.35000000000001 927.4787916666667,199.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="STATS_SETTLING" data-to="COMPLETED" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Series target reached (BO1/BO3/BO5)" points="967.2357916666667,81.35000000000001 967.2357916666667,88.9 1257.2887083333335,88.9 1257.2887083333335,169.2 1215.3013333333333,169.2 1215.3013333333333,199.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="MAP_BW" data-to="MAP_LIVE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Random 45-75s until Next Map Starts" points="927.4787916666667,236.10000000000002 927.4787916666667,334.40000000000003 762.2288333333333,334.40000000000003 762.2288333333333,340.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PRE_START_WATCH" data-to="COMPLETED" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Walkover / Forfeit (W/O)" points="503.24074999999993,81.35000000000001 503.24074999999993,100.9 1093.7487083333333,100.9 1093.7487083333333,169.2 1173.901,169.2 1173.901,199.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PRE_START_WATCH" data-to="STALE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Overdue &gt; 6h SCHEDULED" points="445.0444166666666,81.35000000000001 445.0444166666666,463.6000000000001 534.029,463.6000000000001 534.029,475.6000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="MAP_LIVE" data-to="STALE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="No score/round move &gt; 3h (15m poll)" points="735.2540833333333,377.3 735.2540833333333,463.6000000000001 562.8323333333334,463.6000000000001 562.8323333333334,475.6000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="STALE" data-to="_end" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Paused after 8h idle" points="548.4306666666668,512.5 548.4306666666668,628.8" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="COMPLETED" data-to="_end2" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Delete MatchPollState + Enqueue PostMatch" points="1194.6011666666668,236.10000000000002 1194.6011666666668,340.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="_start" data-to="DORMANT" data-label="scheduledAt &gt; NOW + 6h">
+  <rect x="36" y="119.9" width="131.10400000000004" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="101.55200000000002" y="135.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">scheduledAt &gt; NOW + 6h</text>
+</g>
+<g class="edge-label" data-from="DORMANT" data-to="PRE_MATCH_WARMUP" data-label="FixtureRefresher or T-6h">
+  <rect x="50.73616666666658" y="273.1" width="137.04400000000004" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="119.2581666666666" y="288.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">FixtureRefresher or T-6h</text>
+</g>
+<g class="edge-label" data-from="PRE_MATCH_WARMUP" data-to="PRE_START_WATCH" data-label="DelaySeconds = 900s (15m) until T-20m">
+  <rect x="242.76049999999998" y="240.8" width="195.85" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="340.6855" y="255.95000000000002" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">DelaySeconds = 900s (15m) until T-20m</text>
+</g>
+<g class="edge-label" data-from="PRE_START_WATCH" data-to="DORMANT" data-label="Delayed &gt; 6h on VLR">
+  <rect x="171.10400000000004" y="119.9" width="115.066" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="228.63700000000006" y="135.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Delayed &gt; 6h on VLR</text>
+</g>
+<g class="edge-label" data-from="PRE_START_WATCH" data-to="PRE_START_WATCH" data-label="SCHEDULED (Random 80-130s)">
+  <rect x="185.3819166666667" y="43.30000000000005" width="164.36799999999997" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="267.5659166666667" y="58.450000000000045" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">SCHEDULED (Random 80-130s)</text>
+</g>
+<g class="edge-label" data-from="PRE_START_WATCH" data-to="PICK_BAN" data-label="Status flips LIVE">
+  <rect x="592.8697916666666" y="119.9" width="93.682" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="639.7107916666666" y="135.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Status flips LIVE</text>
+</g>
+<g class="edge-label" data-from="PICK_BAN" data-to="MAP_LIVE" data-label="Random 35-50s until Map Active">
+  <rect x="557.3697916666666" y="273.1" width="164.962" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="639.8507916666666" y="288.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Random 35-50s until Map Active</text>
+</g>
+<g class="edge-label" data-from="MAP_LIVE" data-to="MAP_LIVE" data-label="Round / Score Live (Random 20-45s)">
+  <rect x="485.1765833333332" y="349.70000000000005" width="188.12800000000001" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="579.2405833333332" y="364.85" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Round / Score Live (Random 20-45s)</text>
+</g>
+<g class="edge-label" data-from="MAP_LIVE" data-to="STATS_SETTLING" data-label="Map hits 13+ or OT diff &gt;= 2">
+  <rect x="716.7077916666667" y="240.8" width="137.63800000000003" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="785.5267916666667" y="255.95000000000002" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Map hits 13+ or OT diff &gt;= 2</text>
+</g>
+<g class="edge-label" data-from="STATS_SETTLING" data-to="STATS_SETTLING" data-label="acsPlayerCount &lt; 8 (Random 20-30s)">
+  <rect x="649.4607916666666" y="43.30000000000005" width="190.50400000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="744.7127916666666" y="58.450000000000045" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">acsPlayerCount &lt; 8 (Random 20-30s)</text>
+</g>
+<g class="edge-label" data-from="STATS_SETTLING" data-to="MAP_BW" data-label="Stats valid &amp; Wins &lt; BO target">
+  <rect x="851.4787916666667" y="143.9" width="151.30000000000004" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="927.1287916666666" y="159.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Stats valid &amp; Wins &lt; BO target</text>
+</g>
+<g class="edge-label" data-from="STATS_SETTLING" data-to="COMPLETED" data-label="Series target reached (BO1/BO3/BO5)">
+  <rect x="1161.2887083333335" y="107.9" width="191.69199999999998" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1257.1347083333335" y="123.05000000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Series target reached (BO1/BO3/BO5)</text>
+</g>
+<g class="edge-label" data-from="MAP_BW" data-to="MAP_LIVE" data-label="Random 45-75s until Next Map Starts">
+  <rect x="833.9787916666667" y="297.1" width="186.94" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="927.4487916666667" y="312.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Random 45-75s until Next Map Starts</text>
+</g>
+<g class="edge-label" data-from="PRE_START_WATCH" data-to="COMPLETED" data-label="Walkover / Forfeit (W/O)">
+  <rect x="1029.7487083333333" y="107.9" width="127.54000000000003" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1093.5187083333333" y="123.05000000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Walkover / Forfeit (W/O)</text>
+</g>
+<g class="edge-label" data-from="PRE_START_WATCH" data-to="STALE" data-label="Overdue &gt; 6h SCHEDULED">
+  <rect x="371.5444166666666" y="273.1" width="146.548" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="444.8184166666666" y="288.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Overdue &gt; 6h SCHEDULED</text>
+</g>
+<g class="edge-label" data-from="MAP_LIVE" data-to="STALE" data-label="No score/round move &gt; 3h (15m poll)">
+  <rect x="643.7540833333333" y="426.30000000000007" width="182.18800000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="734.8480833333333" y="441.45000000000005" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">No score/round move &gt; 3h (15m poll)</text>
+</g>
+<g class="edge-label" data-from="STALE" data-to="_end" data-label="Paused after 8h idle">
+  <rect x="493.43066666666675" y="555.5" width="109.72000000000003" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="548.2906666666668" y="570.65" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Paused after 8h idle</text>
+</g>
+<g class="edge-label" data-from="COMPLETED" data-to="_end2" data-label="Delete MatchPollState + Enqueue PostMatch">
+  <rect x="1082.1011666666668" y="261.1" width="224.362" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1194.2821666666669" y="276.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Delete MatchPollState + Enqueue PostMatch</text>
+</g>
+<g class="node" data-id="_start" data-label="" data-shape="state-start">
+  <circle cx="102" cy="58.45" r="12" fill="var(--_text)" stroke="none" />
+</g>
+<g class="node" data-id="DORMANT" data-label="DORMANT" data-shape="rounded">
+  <rect x="66.52766666666662" y="199.2" width="106.41699999999999" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="119.7361666666666" y="217.64999999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">DORMANT</text>
+</g>
+<g class="node" data-id="PRE_MATCH_WARMUP" data-label="PRE_MATCH_WARMUP" data-shape="rounded">
+  <rect x="57.09383333333335" y="340.40000000000003" width="187.92699999999996" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="151.05733333333333" y="358.85" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">PRE_MATCH_WARMUP</text>
+</g>
+<g class="node" data-id="PRE_START_WATCH" data-label="PRE_START_WATCH" data-shape="rounded">
+  <rect x="357.74991666666665" y="44.45" width="174.58899999999994" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="445.0444166666666" y="62.900000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">PRE_START_WATCH</text>
+</g>
+<g class="node" data-id="PICK_BAN" data-label="PICK_BAN" data-shape="rounded">
+  <rect x="587.0317916666667" y="199.2" width="105.67599999999999" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="639.8697916666666" y="217.64999999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">PICK_BAN</text>
+</g>
+<g class="node" data-id="MAP_LIVE" data-label="MAP_LIVE" data-shape="rounded">
+  <rect x="681.3045833333333" y="340.40000000000003" width="107.899" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="735.2540833333333" y="358.85" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">MAP_LIVE</text>
+</g>
+<g class="node" data-id="STATS_SETTLING" data-label="STATS_SETTLING" data-shape="rounded">
+  <rect x="847.9647916666668" y="44.45" width="159.02799999999996" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="927.4787916666668" y="62.900000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">STATS_SETTLING</text>
+</g>
+<g class="node" data-id="MAP_BW" data-label="MAP_BW" data-shape="rounded">
+  <rect x="878.3457916666666" y="199.2" width="98.266" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="927.4787916666667" y="217.64999999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">MAP_BW</text>
+</g>
+<g class="node" data-id="COMPLETED" data-label="COMPLETED" data-shape="rounded">
+  <rect x="1132.5006666666668" y="199.2" width="124.20099999999998" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1194.6011666666668" y="217.64999999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">COMPLETED</text>
+</g>
+<g class="node" data-id="STALE" data-label="STALE" data-shape="rounded">
+  <rect x="505.2256666666667" y="475.6000000000001" width="86.41" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="548.4306666666668" y="494.05000000000007" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">STALE</text>
+</g>
+<g class="node" data-id="_end" data-label="" data-shape="state-end">
+  <circle cx="548.4306666666668" cy="642.8" r="12" fill="none" stroke="var(--_text)" stroke-width="1.5" />
+  <circle cx="548.4306666666668" cy="642.8" r="8" fill="var(--_text)" stroke="none" />
+</g>
+<g class="node" data-id="_end2" data-label="" data-shape="state-end">
+  <circle cx="1194.6011666666668" cy="354.40000000000003" r="12" fill="none" stroke="var(--_text)" stroke-width="1.5" />
+  <circle cx="1194.6011666666668" cy="354.40000000000003" r="8" fill="var(--_text)" stroke="none" />
+</g>
+</svg>
