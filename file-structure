@@ -1,0 +1,59 @@
+apps/scrape/
+├── Dockerfile                      # EC2 / persistent Docker runner (node dist/server.js)
+├── Dockerfile.lambda               # AWS Lambda ECR container image (public.ecr.aws/lambda/nodejs:20)
+├── agents.json / maps.json         # Static lookup data (resolved via __dirname/../../)
+├── proxies.txt
+└── src/
+    ├── server.ts                   # Express HTTP routes (used by EC2 & API Lambda)
+    ├── lambda.ts                   # Unified AWS Lambda handler (HTTP + EventBridge + SQS router)
+    │
+    ├── scrapers/                   # [UNCHANGED CORE] HTML fetching & VLR parsing
+    │   ├── BaseScraper.ts          # HTTP client + UA/proxy + global cooldown check hook
+    │   ├── MatchScraper.ts         # Full match scrape (overview, perf, econ tabs)
+    │   ├── LiveMatchTracker.ts     # track() loop (EC2) + stateless pollOnce() (Lambda)
+    │   ├── TournamentScraper.ts    # Event info, stages, groups, standings
+    │   ├── VlrBracketParser.ts     # .bracket-container & .bk-bracket -> DAG + hidden LOSER edges
+    │   ├── TeamScraper.ts
+    │   ├── PlayerScraper.ts
+    │   ├── SingleMapScraper.ts
+    │   └── services/               # Modular VLR DOM parsers
+    │       ├── ScrapeParserService.ts
+    │       ├── MatchHeaderService.ts
+    │       ├── MatchMediaService.ts
+    │       ├── MapDataService.ts
+    │       └── map/                # MapHeader, MapOverview, MapPerformance, MapEconomy, MapRounds
+    │
+    ├── seeders/                    # [UNCHANGED CORE] Idempotent PostgreSQL writers (pg.Pool)
+    │   ├── BaseSeeder.ts           # pg.Pool (max: 2 on Lambda, max: 10 on EC2)
+    │   ├── MatchSeeder.ts          # Orchestrates match header + maps + rounds + stats upserts
+    │   ├── TournamentSeeder.ts
+    │   ├── TeamSeeder.ts / PlayerSeeder.ts / StaffSeeder.ts / AgentSeeder.ts / MapSeeder.ts
+    │   ├── match/                  # Per-table match seeders (Header, AgentSelect, Economy, Perf, Round, Aggregate)
+    │   └── services/
+    │       └── TeamResolverService.ts
+    │
+    ├── services/                   # [ORCHESTRATION & DOMAIN LOGIC]
+    │   ├── TournamentRegistrar.ts  # 1-URL tournament onboarding + watchlist creation
+    │   ├── TournamentDaemon.ts     # Daemon intervals (EC2) + single-shot runTick() (Lambda)
+    │   ├── BracketTournamentSyncService.ts
+    │   ├── BracketAdvancer.ts      # Post-match DAG Winner/Loser slot placement (FIFO by tournamentId)
+    │   ├── BracketValidator.ts     # Guards DAG writes against invalid/duplicate placements
+    │   ├── RosterSyncService.ts    # Post-match team roster refresh (20h cooldown)
+    │   ├── MatchLogsService.ts
+    │   └── TournamentMatchLogsService.ts
+    │
+    ├── jobs/                       # [QUEUE ADAPTERS]
+    │   ├── MatchJobQueue.ts        # EC2 in-memory tracker map (replaced by vlr-live-poll SQS in Lambda)
+    │   └── TournamentSeedJobQueue.ts # EC2 queue + runBatchNow() / seedSingleMatchUrl() for SQS workers
+    │
+    ├── acs/ & rating/              # ACSCalculator, VMR & ImpactRatingCalculator
+    ├── types/                      # Shared scrape TypeScript interfaces & enums
+    └── utils/                      # Helpers
+        ├── RequestQueue.ts         # Single-container VLR throttling (+ SystemCooldown DB table for multi-Lambda)
+        ├── templateMatcher.ts      # StageTemplate structural DAG dedup before DB insert
+        ├── dateUtils.ts            # VLR data-utc-ts & TZ-safe UTC parsing
+        ├── TeamMatcher.ts / slugbuilder.ts / countryMap.ts / helpers.ts
+        └── [Planned for full SQS split]:
+            ├── sqsClient.ts        # Shared helper: enqueueLivePoll(), enqueueSyncJob(), enqueuePostMatch()
+            ├── orchestrator.ts     # EventBridge 1-min SQL claim query (Match.nextPollAt + FOR UPDATE SKIP LOCKED)
+            └── rateLimiter.ts      # DB-backed SystemCooldown (429/403 60s pause shared across Lambdas)
