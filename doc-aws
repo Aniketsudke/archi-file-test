@@ -1,0 +1,259 @@
+# ValoInfo Autonomous Esports Scraper Architecture (AWS Lambda + EventBridge + SQS)
+
+A production blueprint for running and scaling `apps/scrape` as an event-driven, zero-idle, fault-tolerant serverless system on AWS (**Lambda + EventBridge + SQS + PostgreSQL**), designed specifically around how **Valorant esports** tournaments and matches actually behave in production.
+
+---
+
+## 1. Goals & Why This Architecture
+
+Moving from a single always-on EC2 process (`TournamentDaemon` + in-memory `setInterval` + in-memory queues) to **AWS Lambda + EventBridge + SQS** solves four real production bottlenecks while preserving identical scraping results:
+
+1. **Zero Idle Cost Between Tournaments & Off-Hours**: Compute runs *only* when a tournament or match needs action (`~$0–$1/month` vs `~$10+/month` fixed EC2).
+2. **Fault Isolation & Automatic Recovery**: A crash or timeout on one match does not take down other matches or tournament refreshes; SQS retries failed jobs automatically with exponential visibility timeouts and routes persistent failures to a Dead-Letter Queue (DLQ).
+3. **Serialized Critical Writes (No Bracket Race Conditions)**: When two Upper/Lower Bracket matches finish simultaneously, a FIFO queue keyed by `tournamentId` ensures `BracketAdvancer` never races to overwrite the same downstream `Match` slots.
+4. **Coordinated VLR Rate Limiting Across Stateless Containers**: Replacing the single-process `RequestQueue` singleton with **SQS concurrency caps + DB-shared cooldown state** protects `vlr.gg` from IP bans (`429`/`403`) across multiple Lambda invocations.
+
+---
+
+## 2. System Topology
+
+```text
+                       ┌─────────────────────────────────────────────┐
+                       │                 TRIGGERS                    │
+                       └──────┬───────────────┬───────────────┬──────┘
+                              │               │               │
+         Admin / Backend      │ EventBridge   │ EventBridge   │
+         HTTP API Calls       │ Dispatcher    │ Cron Rules    │
+        (Function URL)        │ (rate 1 min)  │ (60m / 2h)    │
+              │               └───────┬───────┘───────┬───────┘
+              ▼                       ▼               ▼
+   ┌──────────────────┐      ┌──────────────────────────────┐
+   │  API Router      │      │   Orchestrator Lambda        │
+   │  Lambda (HTTP)   │      │   (Reads DB Decision Rules)  │
+   └────────┬─────────┘      └──────────────┬───────────────┘
+            │ Enqueue                       │ Enqueue Due Jobs
+            ▼                               ▼
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │                            AMAZON SQS QUEUES                            │
+   │                                                                         │
+   │  1. vlr-live-poll (Standard/FIFO, Worker Concurrency = 2)               │
+   │     -> High-priority live match polls (Pick/Ban, Rounds, Map Stats)     │
+   │                                                                         │
+   │  2. vlr-tournament-sync.fifo (MessageGroupId = eventId, Concurrency = 1)│
+   │     -> Fixture refresh, bracket slots, backfill, deep tournament logs   │
+   │                                                                         │
+   │  3. post-match-pipeline.fifo (MessageGroupId = tournamentId)            │
+   │     -> BracketAdvancer -> Group Standings -> RosterSync -> Revalidation │
+   └──────┬─────────────────────────────┬────────────────────────────┬───────┘
+          │                             │                            │
+          ▼                             ▼                            ▼
+   ┌──────────────┐             ┌──────────────┐             ┌──────────────┐
+   │ Live Tracker │             │ Sync Worker  │             │ Post-Match   │
+   │ Lambda       │             │ Lambda       │             │ Lambda       │
+   │ (Max Conc:2) │             │ (Max Conc:1) │             │ (Max Conc:2) │
+   └──────┬───────┘             └──────┬───────┘             └──────┬───────┘
+          │                            │                            │
+          └────────────────────────────┼────────────────────────────┘
+                                       ▼
+                PostgreSQL (Neon / RDS via Pooled URL, pool max = 2)
+                                       │
+                                       ▼
+             Revalidation Webhooks ──► Backend (Fastify) + Frontend (Next.js)
+```
+
+---
+
+## 3. AWS Components & Roles
+
+### A. API Router Lambda (`valoinfo-scrape-api`)
+- **Trigger**: AWS Lambda **Function URL** (avoids API Gateway's 29s limit; supports up to 15 min timeout for initial tournament registration).
+- **Responsibility**:
+  - Synchronous read/parse endpoints (`/health`, `/api/scrape/tournament`, `/api/scrape/bracket`, `/api/tournament/status`).
+  - `POST /api/tournament/register`: Runs `TournamentRegistrar.register(url)`, creates/reuses `StageTemplate` (`findOrCreateStageTemplate`), inserts `TournamentWatchlist`, and immediately enqueues `{ type: "sync-fixtures", eventId }` / `{ type: "sync-match-logs" }` to SQS instead of sleeping in memory.
+  - Enqueue-only triggers (`POST /api/track`, `POST /api/seed/tournament-matches`) push messages into SQS and return `202 Accepted` immediately.
+
+### B. Orchestrator Lambda (`valoinfo-scrape-orchestrator`)
+- **Trigger**: **Amazon EventBridge Scheduler**
+  - **Every 1 minute** (`rate(1 minute)`): Evaluates active matches due for polling (`nextPollAt <= NOW()`).
+  - **Every 60 minutes** (`rate(60 minutes)`): Enqueues `fixture-refresh` for active `TournamentWatchlist` entries.
+  - **Every 2 hours** (`rate(2 hours)`): Enqueues `bracket-refresh` for incomplete `BRACKET` / `HYBRID` stages.
+- **Key Optimization**: The 1-minute orchestrator performs **zero VLR HTTP requests** itself. It runs one fast SQL query (< 20 ms) against PostgreSQL. If zero matches are due (`isActive` tournaments with no live/imminent matches), it exits in < 50 ms (~$0 cost).
+
+### C. Live Match Worker Lambda (`valoinfo-scrape-live-worker`)
+- **Trigger**: SQS Queue `vlr-live-poll` (`BatchSize = 1`, **`ReservedConcurrentExecutions = 2`**).
+- **Responsibility**: Executes **one stateless poll cycle** (`LiveMatchTracker.pollOnce()`) per SQS message, updates PostgreSQL, triggers Next.js/Fastify revalidation if state changed, and sets `Match.nextPollAt` based on the Valorant Match Decision Matrix (Section 5).
+- **DLQ**: `vlr-live-poll-dlq` after 3 failed attempts.
+
+### D. Tournament Sync Worker Lambda (`valoinfo-scrape-sync-worker`)
+- **Trigger**: SQS FIFO Queue `vlr-tournament-sync.fifo` (`BatchSize = 1`, `MessageGroupId = eventId`, **`ReservedConcurrentExecutions = 1`**).
+- **Responsibility**:
+  - `fixture-refresh`: Scrapes `matchesUrl`, updates scores/reschedules, inserts newly scheduled matches, detects missed completed matches for backfill, and closes completed tournaments.
+  - `bracket-refresh`: Scrapes stage bracket pages (`VlrBracketParser`), resolves `TBD` team slots, marks completed stages.
+  - `seed-match`: Scrapes deep match data (`MatchScraper` + `MatchSeeder`) — replaces in-memory `TournamentSeedJobQueue` by pushing 1 SQS message per match URL with `DelaySeconds` spacing.
+
+### E. Post-Match Pipeline Lambda (`valoinfo-scrape-postmatch`)
+- **Trigger**: SQS FIFO Queue `post-match-pipeline.fifo` (`BatchSize = 1`, **`MessageGroupId = tournamentId`**).
+- **Responsibility**:
+  1. Runs `BracketAdvancer.advance(matchSlug)` (resolves `WINNER` and `LOSER`—including `hidden: true`—DAG edges).
+  2. Triggers team `RosterSyncService.syncTeams([homeTeamId, awayTeamId])` (respecting 20-hour cooldown).
+  3. Revalidates Next.js ISR tags (`/`, `/matches`, `/match/:slug`, `/tournament/:slug`) and Fastify Redis/memory cache.
+- **Why FIFO by `tournamentId`**: Guarantees two matches in the same tournament never run `BracketAdvancer` simultaneously on the same downstream slot.
+
+---
+
+## 4. Shared VLR.gg Rate-Limit Protection Across Lambdas
+
+In the EC2 implementation, `RequestQueue` enforces a single-threaded 2.0s–4.5s gap and 60s pause on `429`/`403`. In serverless, individual Lambda instances have isolated memory, so rate-limiting must be coordinated at the **infrastructure + DB** level:
+
+1. **Worker Concurrency Caps**:
+   - `vlr-live-poll`: `ReservedConcurrentExecutions = 2` (max 2 live matches scraped at a time).
+   - `vlr-tournament-sync`: `ReservedConcurrentExecutions = 1` (strictly serial stage/match seeding).
+2. **Global Distributed Circuit Breaker (`SystemCooldown` table / row in PostgreSQL)**:
+   - Before making an HTTP call to `vlr.gg`, `BaseScraper` checks `SELECT "backoffUntil" FROM "SystemCooldown" WHERE key = 'vlr'`.
+   - If `backoffUntil > NOW()`, the worker throws a controlled `RateLimitActiveError` (or returns without failing DLQ count by delaying SQS visibility / throwing back to SQS with `ChangeMessageVisibility` = remaining cooldown + jitter).
+   - Whenever any Lambda receives HTTP `429` or `403`, it writes `backoffUntil = NOW() + INTERVAL '60 seconds'` (`15 seconds` for `5xx`).
+   - All other Lambdas immediately pause VLR traffic until the cooldown window expires.
+
+---
+
+## 5. Predefined Decision Rules (Valorant Esports State Machine)
+
+When one tournament is registered via URL, **every subsequent decision is automated** using rules modeled on real Valorant esports broadcast & VLR.gg behavior.
+
+### 5.1 Tournament Lifecycle Rules
+
+| Condition Observed | Predefined System Decision | Result |
+| :--- | :--- | :--- |
+| Tournament URL registered | Extract canonical `eventId`; scrape all stage tabs; deduplicate `StageTemplate` (`findOrCreateStageTemplate`) | Single `TournamentWatchlist` entry (`isActive = true`) |
+| Stage has `.bracket-container` or `.bk-bracket` | Parse DAG nodes/edges; mark inferred DE cross-bracket `LOSER` drops `hidden: true` | Viewer hides messy lines while `BracketAdvancer` still routes losers |
+| All matches in a stage are `status = 'COMPLETED'` and none are TBD | Set `TournamentStage.isCompleted = true` | `BracketRefresher` stops scraping that stage |
+| Tournament has `0` active (`SCHEDULED`/`LIVE`) matches **and** `endDate + 24h < NOW()` (or all stages completed) | Set `Tournament.isActive = false` and `TournamentWatchlist.isActive = false` | **Zero future Lambda polls** for that tournament |
+| Tournament re-opened manually / late showmatch added | Re-activate `TournamentWatchlist.isActive = true` | Resumes automated tracking immediately |
+
+---
+
+### 5.2 Fixture & Schedule Change Rules (`FixtureRefresher`)
+
+| Condition Observed on VLR Matches Page | Predefined System Decision |
+| :--- | :--- |
+| New match card discovered (`externalId` not in DB) | Batch insert `Match` (`SCHEDULED`), resolve teams if not `TBD`, assign `stageId` + `templateSlotKey`, set `nextPollAt = scheduledAt - 20m` |
+| `Math.abs(scrapedScheduledAt - db.scheduledAt) > 5 minutes` | Update `Match.scheduledAt`, recalculate `nextPollAt`, and call Next.js `/api/revalidate` so users see updated countdown immediately |
+| Team slot changes from `TBD` to real team name | Resolve via `TeamMatcher.resolveTeamId()`, update `homeTeamId`/`awayTeamId`, invalidate match/tournament cache |
+| Match shows `COMPLETED` on VLR while DB still says `SCHEDULED`/`LIVE` | Mark DB `COMPLETED`, enqueue `seed-match` (`force: true`) + `post-match-pipeline` (`BracketAdvancer`) so missed matches self-heal |
+| Match marked `W/O` / `Forfeit` / Walkover (no maps played) | Mark `Match.status = 'COMPLETED'`, record winner & score (`1-0` / `2-0`), skip waiting for map ACS stats, trigger `post-match-pipeline` immediately |
+
+---
+
+### 5.3 Adaptive Match Polling Rules (`LiveMatchTracker`)
+
+The Orchestrator schedules each non-completed match using `Match.nextPollAt` and `Match.pollLeaseUntil` (atomic DB claim prevents duplicate SQS messages for the same match).
+
+| Match Phase / Condition | Trigger Window | Poll Cadence | Predefined Actions & Transitions |
+| :--- | :--- | :--- | :--- |
+| **1. Dormant** | `scheduledAt > NOW() + 6 hours` | None (handled by 60m Fixture sync only) | Zero live-worker invocations |
+| **2. Pre-Match Warmup** | `20 min < (scheduledAt - NOW()) <= 6 hours` | Every **20 min** | Watch for VLR schedule shifts (match delayed or preponed because an earlier match finished fast!) and check stream links |
+| **3. Pre-Start Watch** | `scheduledAt - 20 min <= NOW()` and DB `status == 'SCHEDULED'` | Every **2 min** | Wait through broadcast segments/tech delays. If VLR delays `scheduledAt` by `> 30 min`, drop back to **Phase 2**. If VLR flips `LIVE`, transition to **Phase 4** |
+| **4. Map Veto & Agent Select** | `status == 'LIVE'` and `0` maps active with scores | Every **45s** | Parse veto table (`MapVeto` bans/picks/decider) + map 1 agent picks; update DB + invalidate cache as soon as veto locks |
+| **5. Active Map Live (`MAP_STARTED`)** | Active map has score in progress (`maxScore < 13` or OT tied/lead `< 2`) | Every **35s** | Update `MatchMap` score (`t1Score`, `t2Score`) and incrementally insert newly completed `Round` rows |
+| **6. Map Ended -> Stats Settle** | Map score satisfies completion (`(max === 13 && min <= 11)` OR `(min >= 12 && diff >= 2)`) AND `acsPlayerCount < 8` | Every **25s** (up to 4 retries) | **Crucial Valorant Rule**: VLR updates map score before publishing full ACS/Economy/Performance tables. Re-fetch `tab=performance` & `tab=economy` until `>= 8` players have non-zero ACS |
+| **7. Between Maps (`MAP_BW`)** | Finished map(s) fully seeded (`acsPlayerCount >= 8`) AND series wins not yet reached (`BO3 < 2`, `BO5 < 3`) | Every **60s** | Wait through 5–12 min broadcast intermission until next map becomes active (`MAP_STARTED`) |
+| **8. Series Completion Gate (`MATCH_DONE`)** | Wins reached format target (`BO1: 1`, `BO3: 2`, `BO5: 3`) OR VLR status == `COMPLETED` | 1 final verification after **20s** | Verify **every** played map has `acsPlayerCount >= 8` (max 4 retries unless VLR `Stats: Unavailable`). Only then mark `Match.status = 'COMPLETED'`, enqueue `post-match-pipeline.fifo`, and clear `nextPollAt = NULL` |
+| **9. Stale / Postponed Safeguard** | `SCHEDULED` past `scheduledAt + 6h` OR `LIVE` with unchanged score/rounds for `> 3h` | Degrade to **15 min** -> pause after **8h** | Prevents infinite polling on abandoned/cancelled matches; waits for `FixtureRefresher` to detect reschedule or completion |
+
+---
+
+## 6. Database Additions for Stateless Orchestration
+
+Add minimal scheduling & coordination columns on existing tables (no external Redis cluster required):
+
+### 6.1 `"Match"` Table Scheduling Fields
+```prisma
+// Additions to model Match
+nextPollAt        DateTime? // When Orchestrator should next enqueue this match
+pollLeaseUntil    DateTime? // Atomic lock preventing duplicate SQS enqueueing while in-flight
+lastPolledAt      DateTime?
+lastActivityAt    DateTime? // Updated whenever score, round, map, or status actually changes (stale detection)
+pollAttemptCount  Int       @default(0)
+```
+
+### 6.2 `"SystemCooldown"` Table (Distributed Circuit Breaker)
+```prisma
+model SystemCooldown {
+  key          String   @id // e.g. "vlr"
+  backoffUntil DateTime
+  reason       String?
+  updatedAt    DateTime @updatedAt
+}
+```
+
+### 6.3 Atomic Match Claim Query (Executed Every 1 Minute by Orchestrator)
+Using `FOR UPDATE SKIP LOCKED` guarantees two overlapping EventBridge runs never enqueue the same match twice:
+
+```sql
+UPDATE "Match" m
+SET "pollLeaseUntil" = NOW() + INTERVAL '2 minutes'
+WHERE m.id IN (
+  SELECT m2.id
+  FROM "Match" m2
+  JOIN "TournamentStage" s ON m2."stageId" = s.id
+  JOIN "TournamentWatchlist" w ON s."tournamentId" = w."tournamentId"
+  WHERE w."isActive" = true
+    AND m2.status IN ('LIVE', 'SCHEDULED')
+    AND m2."externalId" IS NOT NULL
+    AND (m2."nextPollAt" IS NULL OR m2."nextPollAt" <= NOW())
+    AND (m2."pollLeaseUntil" IS NULL OR m2."pollLeaseUntil" < NOW())
+    AND m2."scheduledAt" <= NOW() + INTERVAL '6 hours'
+    AND m2."scheduledAt" >= NOW() - INTERVAL '8 hours'
+  ORDER BY
+    CASE WHEN m2.status = 'LIVE' THEN 0 ELSE 1 END,
+    m2."nextPollAt" ASC NULLS LAST
+  LIMIT 6
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING m.id, m.slug, m."externalId", m.status, m."scheduledAt";
+```
+
+---
+
+## 7. Idempotency & Ordering Guarantees (Preventing Duplicate/Corrupt Data)
+
+Because **SQS Standard** guarantees *at-least-once* delivery (and retries happen on network blips):
+1. **Idempotent DB Writes**: All `Match`, `MatchMap`, `Round`, `PlayerMapStats`, and `StageTemplate` inserts already use deterministic keys (`externalId`, `slug`, `mapId`, `roundNumber`) and `ON CONFLICT DO UPDATE` / `findOrCreateStageTemplate`. Re-running a message produces the exact same DB state.
+2. **Bracket Progression Serialization**: `post-match-pipeline.fifo` uses `MessageGroupId = tournamentId` and `MessageDeduplicationId = "${matchSlug}-${status}"`. Two simultaneous semifinal results cannot overwrite each other in the Grand Final or Lower Final slot.
+3. **Final Completion Guard**: A match cannot flip from `COMPLETED` back to `LIVE` or `SCHEDULED` (`CASE WHEN "Match".status = 'COMPLETED' THEN 'COMPLETED' ...`).
+
+---
+
+## 8. Migration Path From Current Repo (`apps/scrape`)
+
+| Existing Module | Current (EC2) Behavior | Serverless Target Behavior |
+| :--- | :--- | :--- |
+| [server.ts](file:///Users/aniket/Downloads/Systems/valoinfo/apps/scrape/src/server.ts) | Always-on Express + boots daemon intervals | API Lambda (`Function URL`), skips daemon loops when `isLambda === true` |
+| [lambda.ts](file:///Users/aniket/Downloads/Systems/valoinfo/apps/scrape/src/lambda.ts) | Unified entrypoint (HTTP + EventBridge + SQS) | Split or route cleanly to `Orchestrator`, `LiveWorker`, `SyncWorker`, `PostMatch` |
+| [TournamentDaemon.ts](file:///Users/aniket/Downloads/Systems/valoinfo/apps/scrape/src/services/TournamentDaemon.ts) | 3 `setInterval` timers in memory | EventBridge Orchestrator + `vlr-tournament-sync.fifo` |
+| [LiveMatchTracker.ts](file:///Users/aniket/Downloads/Systems/valoinfo/apps/scrape/src/scrapers/LiveMatchTracker.ts) | `while (!matchCompleted)` sleep loop | `pollOnce()` driven by `Match.nextPollAt` -> `vlr-live-poll` |
+| [TournamentSeedJobQueue.ts](file:///Users/aniket/Downloads/Systems/valoinfo/apps/scrape/src/jobs/TournamentSeedJobQueue.ts) | In-memory `this.queue` array | Fan-out 1 SQS message per match URL into `vlr-tournament-sync.fifo` |
+| [RequestQueue.ts](file:///Users/aniket/Downloads/Systems/valoinfo/apps/scrape/src/utils/RequestQueue.ts) | In-memory promise queue | Keep locally inside a warm container + add `SystemCooldown` DB backoff + SQS `ReservedConcurrentExecutions` |
+| [BracketAdvancer.ts](file:///Users/aniket/Downloads/Systems/valoinfo/apps/scrape/src/services/BracketAdvancer.ts) & [RosterSyncService.ts](file:///Users/aniket/Downloads/Systems/valoinfo/apps/scrape/src/services/RosterSyncService.ts) | Background promise after `res.json()` | Awaited inside `post-match-pipeline.fifo` worker |
+| [BaseSeeder.ts](file:///Users/aniket/Downloads/Systems/valoinfo/apps/scrape/src/seeders/BaseSeeder.ts) | `pg.Pool` (`max: 10`) | `max: 2` on Lambda + Neon `-pooler` / RDS Proxy `DATABASE_URL` |
+
+---
+
+## 9. Deployment Checklist (AWS Resources Needed)
+
+1. **Database**: Pooled PostgreSQL URL (`-pooler` for Neon or RDS Proxy) + apply schema migration for `Match.nextPollAt` / `pollLeaseUntil` / `SystemCooldown`.
+2. **ECR Repository**: Build & push `apps/scrape/Dockerfile.lambda` (`linux/amd64` or `linux/arm64`).
+3. **SQS Queues + DLQs**:
+   - `vlr-live-poll` + `vlr-live-poll-dlq` (VisibilityTimeout `180s`, maxReceiveCount `3`)
+   - `vlr-tournament-sync.fifo` + `vlr-tournament-sync-dlq.fifo` (VisibilityTimeout `600s`, content-based dedup enabled)
+   - `post-match-pipeline.fifo` + `post-match-pipeline-dlq.fifo` (VisibilityTimeout `180s`, content-based dedup enabled)
+4. **IAM Role (`valoinfo-scrape-lambda-role`)**: `AWSLambdaBasicExecutionRole` + `sqs:SendMessage`, `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `sqs:GetQueueAttributes`, `sqs:ChangeMessageVisibility`.
+5. **Lambda Functions** (pointing to the **same ECR image**, differentiated only by env vars / concurrency & event source mappings):
+   - `valoinfo-scrape-api` (Function URL, Timeout `300s`, Memory `1024 MB`)
+   - `valoinfo-scrape-orchestrator` (EventBridge 1m/60m/2h, Timeout `30s`, Memory `512 MB`)
+   - `valoinfo-scrape-live-worker` (SQS `vlr-live-poll`, **`ReservedConcurrentExecutions = 2`**, Timeout `120s`, Memory `512 MB`)
+   - `valoinfo-scrape-sync-worker` (SQS `vlr-tournament-sync.fifo`, **`ReservedConcurrentExecutions = 1`**, Timeout `600s`, Memory `1024 MB`)
+   - `valoinfo-scrape-postmatch` (SQS `post-match-pipeline.fifo`, Timeout `120s`, Memory `512 MB`)
+6. **Observability (CloudWatch)**:
+   - Alarm if any DLQ `ApproximateNumberOfMessagesVisible > 0`.
+   - Alarm if `SystemCooldown` triggers repeatedly (indicates VLR layout change or IP throttling).
